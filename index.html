@@ -261,6 +261,26 @@
     </div>
 
 
+
+    <!-- Password-only self-service for staff and Head Department -->
+    <div id="modal-change-password" class="fixed inset-0 z-[250] modal-overlay hidden items-center justify-center p-4">
+      <div class="bg-white rounded-[2rem] shadow-2xl max-w-md w-full overflow-hidden animate-fade-in">
+        <div class="aviation-gradient text-white p-6 flex justify-between items-center gap-3">
+          <div><h3 class="text-lg font-black">Ubah Password</h3><p class="text-xs opacity-75 mt-1">Hanya password akun Anda yang dapat diubah.</p></div>
+          <button type="button" onclick="closeChangePassword()" aria-label="Tutup" class="rounded-xl bg-white/10 w-10 h-10"><i class="fas fa-times"></i></button>
+        </div>
+        <form id="change-password-form" class="p-6 space-y-4" autocomplete="off">
+          <div><label for="cp-current" class="block text-xs font-bold text-slate-600 mb-1">Password lama</label><input id="cp-current" type="password" autocomplete="current-password" required class="w-full rounded-xl border border-slate-200 p-3 text-sm" /></div>
+          <div><label for="cp-new" class="block text-xs font-bold text-slate-600 mb-1">Password baru</label><input id="cp-new" type="password" autocomplete="new-password" minlength="8" required class="w-full rounded-xl border border-slate-200 p-3 text-sm" /><p class="text-[10px] text-slate-400 mt-1">Minimal 8 karakter.</p></div>
+          <div><label for="cp-confirm" class="block text-xs font-bold text-slate-600 mb-1">Konfirmasi password baru</label><input id="cp-confirm" type="password" autocomplete="new-password" minlength="8" required class="w-full rounded-xl border border-slate-200 p-3 text-sm" /></div>
+          <label class="flex gap-2 items-center text-xs text-slate-600"><input id="cp-show" type="checkbox" onchange="toggleChangePasswordVisibility(this.checked)" /> Tampilkan password</label>
+          <p id="cp-error" class="hidden text-xs font-semibold text-red-600 bg-red-50 rounded-xl p-3" role="alert"></p>
+          <button id="cp-submit" type="submit" class="w-full rounded-xl bg-blue-600 text-white font-bold py-3.5 text-sm">Simpan Password Baru</button>
+          <button type="button" onclick="closeChangePassword()" class="w-full text-slate-500 text-xs py-2">Batal</button>
+        </form>
+      </div>
+    </div>
+
     <!-- Manual WhatsApp sharing: recipient/broadcast selection belongs to the user -->
     <div id="wa-share-modal" class="fixed inset-0 z-[280] modal-overlay hidden items-center justify-center p-4">
       <div class="bg-white rounded-[2rem] shadow-2xl max-w-md w-full p-6 md:p-8 space-y-4 max-h-[90vh] overflow-y-auto">
@@ -724,9 +744,10 @@
                 { id: 'heads', label: 'Head Dept', icon: 'user-tie', roles: [ROLES.HRD] }, 
                 { id: 'approval', label: 'Persetujuan', icon: 'check-double', roles: [ROLES.HEAD, ROLES.HRD] }, 
                 { id: 'history', label: 'Riwayat', icon: 'history', roles: [ROLES.STAFF, ROLES.HEAD, ROLES.HRD] }, 
-                { id: 'hrd_profile', label: 'Profil HRD', icon: 'id-card', roles: [ROLES.HRD] }
+                { id: 'hrd_profile', label: 'Profil HRD', icon: 'id-card', roles: [ROLES.HRD] },
+                { id: 'password', label: 'Ubah Password', icon: 'key', roles: [ROLES.STAFF, ROLES.HEAD], action: openChangePassword }
             ];
-            menu.forEach(it => { if (it.roles.includes(currentUser.role)) { const click = (it.action ? `openRequestModal()` : `switchTab('${it.id}')`) + "; if(window.innerWidth < 768) toggleMobileMenu();"; nav.innerHTML += `<a href="#" onclick="${click}" id="nav-${it.id}" class="nav-item flex items-center gap-3 px-4 py-3 rounded-xl transition-all text-blue-100 hover:bg-blue-800 group"><i class="fas fa-${it.icon} w-5"></i><span>${it.label}</span></a>`; mNav.innerHTML += `<a href="#" onclick="${click}" id="mobile-nav-${it.id}" class="mobile-nav-item flex items-center gap-4 px-5 py-4 rounded-2xl transition-all text-white/80 hover:bg-white/10 mb-1"><i class="fas fa-${it.icon} w-6"></i><span class="font-semibold text-sm">${it.label}</span></a>`; } });
+            menu.forEach(it => { if (it.roles.includes(currentUser.role)) { const click = (it.action ? (it.id === 'password' ? `openChangePassword()` : `openRequestModal()`) : `switchTab('${it.id}')`) + "; if(window.innerWidth < 768) toggleMobileMenu();"; nav.innerHTML += `<a href="#" onclick="${click}" id="nav-${it.id}" class="nav-item flex items-center gap-3 px-4 py-3 rounded-xl transition-all text-blue-100 hover:bg-blue-800 group"><i class="fas fa-${it.icon} w-5"></i><span>${it.label}</span></a>`; mNav.innerHTML += `<a href="#" onclick="${click}" id="mobile-nav-${it.id}" class="mobile-nav-item flex items-center gap-4 px-5 py-4 rounded-2xl transition-all text-white/80 hover:bg-white/10 mb-1"><i class="fas fa-${it.icon} w-6"></i><span class="font-semibold text-sm">${it.label}</span></a>`; } });
         }
 
         function switchTab(tab) {
@@ -736,6 +757,57 @@
             $('page-title').innerText = tab.charAt(0).toUpperCase() + tab.slice(1).replace('_', ' ');
             if (tab === 'dashboard') loadDashboard(); else if (tab === 'history') loadHistory(); else if (tab === 'approval') loadApprovalList(); else if (tab === 'employees') loadEmployeeManagerUI(); else if (tab === 'heads') loadHeadManagerUI(); else if (tab === 'hrd_profile') loadHRDProfile();
         }
+
+        // Password-only flow: do not pass the entire employee record to saveUser/saveHead.
+        function openChangePassword() {
+            if (!currentUser || ![ROLES.STAFF, ROLES.HEAD].includes(currentUser.role) || !currentUser.data) return;
+            $('change-password-form').reset();
+            $('cp-error').classList.add('hidden');
+            toggleChangePasswordVisibility(false);
+            $('modal-change-password').classList.remove('hidden');
+            $('modal-change-password').classList.add('flex');
+            $('cp-current').focus();
+        }
+        function closeChangePassword() {
+            $('modal-change-password').classList.add('hidden');
+            $('modal-change-password').classList.remove('flex');
+            $('change-password-form').reset();
+        }
+        function toggleChangePasswordVisibility(visible) {
+            ['cp-current', 'cp-new', 'cp-confirm'].forEach(id => { $(id).type = visible ? 'text' : 'password'; });
+        }
+        $('change-password-form').addEventListener('submit', async (event) => {
+            event.preventDefault();
+            if (!currentUser || !currentUser.data || ![ROLES.STAFF, ROLES.HEAD].includes(currentUser.role)) return;
+            const oldPassword = $('cp-current').value;
+            const newPassword = $('cp-new').value;
+            const confirmation = $('cp-confirm').value;
+            const errorEl = $('cp-error');
+            const fail = message => { errorEl.textContent = message; errorEl.classList.remove('hidden'); };
+            errorEl.classList.add('hidden');
+            if (newPassword.length < 8) return fail('Password baru minimal 8 karakter.');
+            if (newPassword !== confirmation) return fail('Konfirmasi password baru tidak cocok.');
+            if (oldPassword === newPassword) return fail('Password baru harus berbeda dari password lama.');
+            const id = String(getValueCaseInsensitive(currentUser.data, 'id') || '');
+            const button = $('cp-submit');
+            button.disabled = true; button.textContent = 'Menyimpan...';
+            try {
+                const firebase = await waitForFirebase();
+                const result = await firebase.changePassword(currentUser.role, id, oldPassword, newPassword);
+                if (result.status !== 'success') throw new Error(result.message || 'Gagal mengubah password');
+                currentUser.data.Password = newPassword;
+                const localCollection = currentUser.role === ROLES.HEAD ? heads : users;
+                const local = localCollection.find(item => String(getValueCaseInsensitive(item, 'id')) === id);
+                if (local) local.Password = newPassword;
+                closeChangePassword();
+                showToast('Password berhasil diubah. Gunakan password baru saat login berikutnya.');
+            } catch (error) {
+                console.error('Gagal mengubah password:', error.code || error.message);
+                fail(error.message || 'Password gagal diperbarui. Silakan coba lagi.');
+            } finally {
+                button.disabled = false; button.textContent = 'Simpan Password Baru';
+            }
+        });
 
         // Navigasi cepat dari kartu ringkasan tanpa membuka menu samping.
         let historyStatusFilter = 'ALL';
@@ -1360,6 +1432,22 @@
             return { status: 'success' };
         };
         const adapter = {
+            async changePassword(role, id, oldPassword, newPassword) {
+                if (!['staff', 'head'].includes(role)) throw new Error('Akses tidak diizinkan.');
+                const name = role === 'head' ? 'heads' : 'users';
+                if (!id || id.includes('/')) throw new Error('ID pengguna tidak valid.');
+                const accountRef = doc(db, root, 'data', collections[name], id);
+                // Atomic check of current password followed by a password-only update.
+                await runTransaction(db, async transaction => {
+                    const snapshot = await transaction.get(accountRef);
+                    if (!snapshot.exists()) throw new Error('Akun tidak ditemukan.');
+                    if (String(snapshot.data().Password ?? snapshot.data().password ?? '') !== oldPassword) {
+                        throw new Error('Password lama salah.');
+                    }
+                    transaction.update(accountRef, { Password: newPassword });
+                });
+                return { status: 'success' };
+            },
             async fetchAll() {
                 const [users, heads, requests, profile] = await Promise.all([
                     records('users'), records('heads'), records('requests'), getProfile()
