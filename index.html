@@ -236,7 +236,7 @@
                     </div>
                 </div>
                 <div class="bg-blue-50 p-4 rounded-2xl text-center border border-blue-100 flex flex-col items-center justify-center gap-1">
-                    <p id="r-duration-view" class="text-xl font-black text-blue-700">0 Hari</p>
+                    <p id="r-duration-view" class="text-xl font-black text-blue-700">0 Hari</p><p class="text-[10px] font-semibold text-blue-600">Hari Minggu otomatis tidak dihitung dalam durasi cuti.</p>
                     <p id="r-quota-warning" class="text-[10px] font-bold text-red-500 hidden uppercase tracking-wider"><i class="fas fa-exclamation-triangle mr-1"></i> Durasi melebihi sisa kuota!</p>
                 </div>
                 <div class="space-y-1"><label class="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Alasan</label><textarea id="r-reason" rows="3" required class="w-full px-4 py-3 rounded-2xl border bg-slate-50 outline-none font-medium text-sm"></textarea></div>
@@ -1144,27 +1144,86 @@
             $('modal-request').classList.remove('hidden'); $('modal-request').classList.add('flex');
         }
 
+        // Hitung hari cuti secara inklusif, kecuali Minggu (UTC agar aman lintas zona waktu/DST).
+        function countLeaveDays(startISO, endISO) {
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(startISO || '') || !/^\d{4}-\d{2}-\d{2}$/.test(endISO || '')) return 0;
+            const start = new Date(startISO + 'T00:00:00Z');
+            const end = new Date(endISO + 'T00:00:00Z');
+            if (isNaN(start.getTime()) || isNaN(end.getTime()) || end < start) return 0;
+            let days = 0;
+            for (let d = new Date(start); d <= end; d.setUTCDate(d.getUTCDate() + 1)) {
+                if (d.getUTCDay() !== 0) days++; // 0 = Minggu
+            }
+            return days;
+        }
+
+        // Cuti khusus: tanggal selesai otomatis mengikuti jumlah hari yang diperbolehkan,
+        // dan hari Minggu tidak menghabiskan jatah hari cuti.
+        function leaveEndForWorkingDays(startISO, numberOfDays) {
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(startISO || '') || !numberOfDays) return '';
+            const d = new Date(startISO + 'T00:00:00Z');
+            if (isNaN(d.getTime())) return '';
+            let remaining = numberOfDays;
+            while (remaining > 0) {
+                if (d.getUTCDay() !== 0) remaining--;
+                if (remaining > 0) d.setUTCDate(d.getUTCDate() + 1);
+            }
+            return d.toISOString().slice(0, 10);
+        }
+
         function onLeaveTypeChange() {
             const type = $('r-type').value, end = $('r-end');
             if (SPECIAL_LEAVE_RULES[type]) {
-                end.readOnly = true; end.classList.add('bg-slate-100'); const startVal = $('r-start').value;
-                if(startVal) { const d = new Date(startVal); d.setDate(d.getDate() + (SPECIAL_LEAVE_RULES[type]-1)); end.value = toISODateString(d); }
-            } else { end.readOnly = false; end.classList.remove('bg-slate-100'); }
+                end.readOnly = true;
+                end.classList.add('bg-slate-100');
+                const startVal = $('r-start').value;
+                end.value = startVal ? leaveEndForWorkingDays(startVal, SPECIAL_LEAVE_RULES[type]) : '';
+            } else {
+                end.readOnly = false;
+                end.classList.remove('bg-slate-100');
+            }
             updateDur();
         }
 
         function updateDur() {
-            const s = $('r-start').value, e = $('r-end').value, type = $('r-type').value; if(!s || !e) return;
-            const start = new Date(s), end = new Date(e); let dur = Math.ceil((end - start) / 86400000) + 1;
-            $('r-duration-view').innerText = (dur < 0 ? 0 : dur) + " Hari";
-            const q = type === 'Annual Leave' ? parseInt(getValueCaseInsensitive(currentUser.data, 'AnnualQuota')) : (type === 'Special Leave' ? parseInt(getValueCaseInsensitive(currentUser.data, 'SpecialQuota')) : 99);
+            const s = $('r-start').value, e = $('r-end').value, type = $('r-type').value;
+            const dur = countLeaveDays(s, e);
+            $('r-duration-view').innerText = dur + ' Hari' + (dur > 0 ? ' (Minggu tidak dihitung)' : '');
+            const q = type === 'Annual Leave' ? parseInt(getValueCaseInsensitive(currentUser?.data, 'AnnualQuota')) :
+                (type === 'Special Leave' ? parseInt(getValueCaseInsensitive(currentUser?.data, 'SpecialQuota')) : 99);
             const warn = $('r-quota-warning'), btn = $('r-submit-btn');
-            if(dur > q && !SPECIAL_LEAVE_RULES[type]) { warn.classList.remove('hidden'); btn.disabled = true; btn.classList.add('opacity-50'); }
-            else { warn.classList.add('hidden'); btn.disabled = false; btn.classList.remove('opacity-50'); }
+            if (s && e && e < s) {
+                warn.textContent = 'Tanggal selesai tidak boleh sebelum tanggal mulai.';
+                warn.classList.remove('hidden');
+                btn.disabled = true;
+                btn.classList.add('opacity-50');
+            } else if (s && e && dur === 0) {
+                warn.textContent = 'Rentang tanggal hanya mencakup hari Minggu. Pilih hari lainnya.';
+                warn.classList.remove('hidden');
+                btn.disabled = true;
+                btn.classList.add('opacity-50');
+            } else if (dur > q && !SPECIAL_LEAVE_RULES[type]) {
+                warn.textContent = 'Durasi melebihi sisa kuota!';
+                warn.classList.remove('hidden');
+                btn.disabled = true;
+                btn.classList.add('opacity-50');
+            } else {
+                warn.classList.add('hidden');
+                btn.disabled = false;
+                btn.classList.remove('opacity-50');
+            }
         }
 
         $('leave-request-form').addEventListener('submit', async (e) => {
-            e.preventDefault(); const headId = $('r-target-head').value; const headObj = heads.find(h => getValueCaseInsensitive(h, 'id').toString() === headId.toString());
+            e.preventDefault();
+            // Revalidasi sebelum kirim: tidak bergantung pada teks di layar yang dapat berubah.
+            const validDuration = countLeaveDays($('r-start').value, $('r-end').value);
+            updateDur();
+            if (validDuration < 1 || $('r-submit-btn').disabled) {
+                showToast('Periksa tanggal dan sisa kuota cuti. Hari Minggu tidak dihitung.', 'error');
+                return;
+            }
+            const headId = $('r-target-head').value; const headObj = heads.find(h => getValueCaseInsensitive(h, 'id').toString() === headId.toString());
             const originalReq = editingRequestId ? leaveRequests.find(req => getValueCaseInsensitive(req, 'id').toString() === editingRequestId.toString()) : null;
             
             const submitDateRaw = originalReq ? (getValueCaseInsensitive(originalReq, 'SubmitDate') || originalReq['Date Submission'] || originalReq['Submission Date'] || originalReq['Tanggal Pengajuan'] || new Date()) : new Date();
@@ -1182,7 +1241,7 @@
                 Type: $('r-type').value, "Tipe Cuti": $('r-type').value,
                 Start: $('r-start').value, Mulai: $('r-start').value,
                 End: $('r-end').value, Selesai: $('r-end').value,
-                Duration: parseInt($('r-duration-view').innerText), Durasi: parseInt($('r-duration-view').innerText), 
+                Duration: validDuration, Durasi: validDuration, 
                 Reason: $('r-reason').value, Alasan: $('r-reason').value,
                 Handover: $('r-handover').value, Delegasi: $('r-handover').value,
                 Phone: getValueCaseInsensitive(currentUser.data, 'phone'), WhatsApp: getValueCaseInsensitive(currentUser.data, 'phone'),
@@ -1489,8 +1548,4 @@
         }).catch(err => {
             console.error('Firebase authentication:', err);
             document.getElementById('sync-status-text').innerText = 'Authentication gagal: ' + (err.code || err.message);
-            window.twaFirebaseReject(err);
-        });
-    </script>
-</body>
-</html>
+            win
