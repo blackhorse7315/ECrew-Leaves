@@ -107,7 +107,7 @@
                     <div class="text-center"><h2 class="text-xl font-bold text-slate-800">ECrew Leaves System</h2><p class="text-xs text-slate-500 mt-1">Portal Manajemen Cuti Internal</p></div>
                     <form id="login-form" class="space-y-4">
                         <div class="space-y-1"><label class="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Username</label><div class="relative"><i class="fas fa-user absolute left-4 top-1/2 -translate-y-1/2 text-slate-300"></i><input type="text" id="username" placeholder="Username" required class="w-full pl-11 pr-4 py-3.5 rounded-2xl border border-slate-100 bg-slate-50 focus:bg-white focus:ring-4 focus:ring-blue-100 outline-none transition-all font-medium text-sm"></div></div>
-                        <div class="space-y-1"><label class="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Password</label><div class="relative"><i class="fas fa-lock absolute left-4 top-1/2 -translate-y-1/2 text-slate-300"></i><input type="password" id="password" placeholder="••••••••" required class="w-full pl-11 pr-4 py-3.5 rounded-2xl border border-slate-100 bg-slate-50 focus:bg-white focus:ring-4 focus:ring-blue-100 outline-none transition-all font-medium text-sm"></div></div>
+                        <div class="space-y-1"><label class="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Password</label><div class="relative"><i class="fas fa-lock absolute left-4 top-1/2 -translate-y-1/2 text-slate-300"></i><input type="password" id="password" placeholder="••••••••" required class="w-full pl-11 pr-12 py-3.5 rounded-2xl border border-slate-100 bg-slate-50 focus:bg-white focus:ring-4 focus:ring-blue-100 outline-none transition-all font-medium text-sm"><button type="button" id="toggle-login-password" onclick="toggleLoginPassword()" aria-label="Tampilkan password" aria-pressed="false" title="Tampilkan password" class="absolute right-3 top-1/2 -translate-y-1/2 w-9 h-9 flex items-center justify-center rounded-lg text-slate-400 hover:text-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-400"><i id="login-password-eye" class="fas fa-eye" aria-hidden="true"></i></button></div></div>
                         <button type="submit" id="login-btn" class="w-full py-4 bg-blue-600 hover:bg-blue-700 text-white rounded-2xl font-bold shadow-xl shadow-blue-200 transition-all active:scale-95">Sign In</button>
                     </form>
                 </div>
@@ -296,6 +296,22 @@
     </div>
 
     <div id="toast" class="fixed bottom-8 right-8 z-[250] hidden animate-fade-in"><div class="bg-slate-900 text-white px-6 py-4 rounded-2xl shadow-2xl flex items-center gap-4 border border-white/10"><div id="toast-icon" class="w-8 h-8 rounded-full bg-emerald-500 flex items-center justify-center text-sm"><i class="fas fa-check"></i></div><p id="toast-msg" class="text-sm font-bold">Berhasil</p></div></div>
+
+    <script data-purpose="login-password-visibility">
+      function toggleLoginPassword() {
+        const field = document.getElementById('password');
+        const button = document.getElementById('toggle-login-password');
+        const icon = document.getElementById('login-password-eye');
+        if (!field || !button || !icon) return;
+        const visible = field.type === 'password';
+        field.type = visible ? 'text' : 'password';
+        button.setAttribute('aria-label', visible ? 'Sembunyikan password' : 'Tampilkan password');
+        button.setAttribute('title', visible ? 'Sembunyikan password' : 'Tampilkan password');
+        button.setAttribute('aria-pressed', String(visible));
+        icon.classList.toggle('fa-eye', !visible);
+        icon.classList.toggle('fa-eye-slash', visible);
+      }
+    </script>
 
     <script>
         // Data source: Cloud Firestore (project cuti-apps-twa).
@@ -1528,24 +1544,4 @@
                 }
             },
             subscribe(callback) {
-                const unsubscribers = Object.keys(collections).map(name => onSnapshot(
-                    collection(db, root, 'data', collections[name]),
-                    snapshot => callback(name, snapshot.docs.map(d => ({ ...d.data(), ID: d.data().ID || d.id, id: d.data().id || d.id }))),
-                    error => console.error('Firestore realtime error:', name, error)
-                ));
-                unsubscribers.push(onSnapshot(doc(db, root, 'data', 'settings', 'hrd'),
-                    snapshot => callback('profile', snapshot.exists() ? snapshot.data() : {}),
-                    error => console.error('Firestore profile realtime error:', error)
-                ));
-                return () => unsubscribers.forEach(stop => stop());
-            }
-        };
-        // Resolve the promise declared by the classic script only after Firebase
-        // authentication succeeds. This prevents the "undefined.fetchAll" race.
-        signInAnonymously(auth).then(() => {
-            window.twaFirebase = adapter;
-            window.twaFirebaseResolve(adapter);
-        }).catch(err => {
-            console.error('Firebase authentication:', err);
-            document.getElementById('sync-status-text').innerText = 'Authentication gagal: ' + (err.code || err.message);
-            win
+                const unsubscribers = Object.k
